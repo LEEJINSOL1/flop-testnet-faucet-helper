@@ -16,7 +16,13 @@ Keep the wallet JSON outside this repository. **Never share your password, seed 
 
 ## Run
 
-### Windows
+### Windows without installing Node.js (recommended)
+
+Download **`FLOP-Faucet-Windows-x64.zip` from [Releases](https://github.com/LEEJINSOL1/flop-testnet-faucet-helper/releases/latest)**. Extract the entire ZIP and double-click `start-portable.bat`. It contains its own official Node.js runtime and dependencies; no system-wide Node.js installation or `npm ci` is needed. If BAT files are hidden or absent after download, copy `start-portable.txt` in the extracted folder and rename the copy `start-portable.bat` after enabling **View → Show → File name extensions**. Keep `node.exe`, `src`, and `node_modules` in the same extracted folder. This ZIP is for Windows x64.
+
+The GitHub **Code → Download ZIP** button downloads source code only and does **not** include `node.exe` or dependencies. Use the Release ZIP for installation-free use.
+
+### Windows from source (requires Node.js)
 
 Download the repository, extract it, then double-click `start.bat`. If your download does not include the BAT file, make a copy of `start-bat.txt` in the same folder and rename the copy to `start.bat`. In Windows File Explorer, enable **View → Show → File name extensions** first; the final name must be `start.bat`, not `start.bat.txt`. Keep `src`, `package.json`, and `package-lock.json` in that folder. Paste or drag the path to your encrypted wallet JSON into the terminal. Type its password when asked; input is hidden.
 
@@ -68,7 +74,15 @@ Tests use synthetic data and do not request test FLOP.
 
 지갑 주소만으로는 청구할 수 없습니다. 해당 지갑의 서명이 필요합니다. 지갑 JSON 파일을 이 저장소 폴더 안에 넣거나 GitHub에 올리지 마세요. 니모닉·개인키·비밀번호도 누구에게도 보내지 마세요.
 
-### Windows에서 실행
+### Windows에서 실행 (Node.js 설치 없이: 권장)
+
+1. 저장소의 [Releases 페이지](https://github.com/LEEJINSOL1/flop-testnet-faucet-helper/releases/latest)에서 **`FLOP-Faucet-Windows-x64.zip`**을 내려받습니다. **Code → Download ZIP은 소스 코드만** 들어 있어 설치 없이 실행할 수 없습니다.
+2. ZIP의 압축을 **모두 풉니다**. 폴더 안에 `node.exe`, `src`, `node_modules`, `start-portable.txt`가 있는지 확인합니다.
+3. `start-portable.bat`을 더블클릭합니다. BAT 파일이 보이지 않으면 파일 탐색기의 **보기 → 표시 → 파일 확장명**을 켜고, `start-portable.txt`를 같은 폴더에 복사한 뒤 복사본 이름을 `start-portable.bat`으로 변경합니다. 확장명 변경 경고에는 **예**를 누릅니다. 끝 이름이 `.bat.txt`가 아닌지 확인하세요.
+4. 본인의 **암호화된 sr25519 지갑 JSON 파일 전체 경로**와 그 파일의 비밀번호를 차례로 입력합니다. 비밀번호는 화면에 표시되지 않습니다. 지갑 파일은 배포 폴더 밖에 두세요.
+5. `pending`이면 표시된 시간 후 같은 지갑으로 다시 실행해 확정 여부를 조회합니다. `Finalized`가 최종 지급 확인입니다. 재지급은 이전 지급분의 적격 추론 결제 등 Faucet 조건을 충족해야 합니다.
+
+### Windows에서 소스 코드로 실행 (Node.js 설치 필요)
 
 1. Node.js 20 이상을 설치합니다. 설치 후 새 명령 프롬프트에서 `node --version`을 실행해 버전을 확인할 수 있습니다.
 2. GitHub 저장소 상단의 **Code → Download ZIP**을 눌러 내려받고 **압축을 모두 풉니다**. ZIP 안에서 바로 실행하지 마세요. 압축을 푼 폴더에 `src`, `package.json`, `package-lock.json`, `start-bat.txt`가 있는지 확인합니다.
@@ -78,7 +92,7 @@ Tests use synthetic data and do not request test FLOP.
 6. 지갑 JSON 비밀번호를 입력하고 Enter를 누릅니다. 입력 중에는 글자가 화면에 표시되지 않습니다.
 7. 결과를 확인합니다. `pending`이면 표시된 대기 시간 후 **같은 지갑 파일로 다시 실행**해 상태를 확인합니다. `Finalized`가 지급 확정입니다. `Refused`면 표시된 사유를 확인합니다.
 
-**주의:** `start-bat.txt`만 단독 다운로드해서는 실행되지 않습니다. 프로그램 전체 ZIP이 필요합니다. 기존에 내려받은 폴더에 새 TXT가 없다면 최신 ZIP을 다시 받으세요. BAT가 없어도 압축을 푼 폴더에서 명령 프롬프트를 열고 `npm ci` 다음 `npm start`를 실행할 수 있습니다.
+**주의:** `start-bat.txt`만 단독 다운로드해서는 실행되지 않습니다. 소스 코드 전체 ZIP과 Node.js가 필요합니다. 설치 없이 쓰려면 위 Release ZIP을 받으세요. BAT가 없어도 소스 폴더에서 명령 프롬프트를 열고 `npm ci` 다음 `npm start`를 실행할 수 있습니다.
 
 ### macOS / Linux에서 실행
 
