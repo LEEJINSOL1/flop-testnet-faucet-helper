@@ -32,7 +32,7 @@ function retrySeconds(response, body) {
 }
 
 function classify(response, body) {
-  if (response.status === 202 && body?.status === 'pending' && /^0x[0-9a-f]{32}$/i.test(body.receipt || ''))
+  if (response.status === 202 && body?.status === 'pending' && /^[A-Za-z0-9._~-]{16,512}$/.test(body.receipt || ''))
     return { type: 'pending' };
   if (response.status === 200 && body?.success !== false &&
       ['included', 'finalized'].includes(body?.status) && /^0x[0-9a-f]{64}$/i.test(body.txHash || ''))
@@ -43,6 +43,8 @@ function classify(response, body) {
     return { type: 'busy-final' };
   if (body?.reason === 'faucet_busy' || body?.reason === 'daily_cap' || response.status === 429)
     return { type: 'retry-same' };
+  if (response.status >= 400 && response.status < 500 && response.status !== 408)
+    return { type: 'refused-final' };
   return { type: 'stop' };
 }
 

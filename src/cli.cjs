@@ -141,10 +141,14 @@ async function main() {
   } else if (result.type === 'failed-final' || result.type === 'busy-final') {
     saveState(stateFile, { lastNonce: nonce });
     output(`No grant paid (${body.reason || body.status}). Run again after ${wait} seconds for a new nonce.`);
+  } else if (result.type === 'refused-final') {
+    saveState(stateFile, { lastNonce: nonce });
+    output(`Claim refused (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}). No grant paid.`);
+    if (body.reason === 'agent_spend_missing') output('Refills require eligible, settled inference spend of the previous grant.');
+    else output('Resolve the refusal before making a new claim.');
   } else {
     output(`No confirmed grant (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}).`);
     output(`Run again after ${wait} seconds with the same wallet to safely retry the same nonce.`);
-    if (body.reason === 'agent_spend_missing') output('Refills require eligible, settled inference spend of the previous grant.');
   }
 }
 

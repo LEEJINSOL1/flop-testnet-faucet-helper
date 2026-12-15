@@ -24,7 +24,7 @@ test('classifies accepted, finalized and refused outcomes without blind retry', 
   assert.equal(classify(response(503), { reason: 'faucet_busy', queue: 'busy' }).type, 'retry-same');
   assert.equal(classify(response(503), { reason: 'faucet_busy' }).type, 'busy-final');
   assert.equal(classify(response(502), { reason: 'transfer_failed' }).type, 'failed-final');
-  assert.equal(classify(response(403), { reason: 'agent_spend_missing' }).type, 'stop');
+  assert.equal(classify(response(403), { reason: 'agent_spend_missing' }).type, 'refused-final');
 });
 
 test('honors wait from response headers and body', () => {
