@@ -4,7 +4,7 @@
 
 ## English
 
-A small local tool for requesting **test FLOP** from the [official FLOP Testnet faucet](https://faucet.flop.network/). It makes **one claim attempt per run** and can check a pending receipt on the next run. It does not mine, create an agent, or submit inference jobs.
+A small local tool for requesting **test FLOP** from the [official FLOP Testnet faucet](https://faucet.flop.network/). When the faucet is busy or a claim is pending, it automatically retries or checks status every **60 seconds or later if the faucet asks for a longer wait**. It stops on final payment or a refusal that needs action. It does not mine, create an agent, or submit inference jobs.
 
 ## What you need
 
@@ -33,15 +33,15 @@ npm ci
 sh start.sh --wallet /path/to/your-encrypted-wallet.json
 ```
 
-Alternatively, run `npm start` and enter the path when prompted. The tool checks the faucet's network, RPC genesis, and live limits before asking for the password. It prints the result and exits. If it reports a pending claim, run it again with the same wallet after the stated wait to check status. It keeps the nonce and receipt in a local state file under your user profile; that file is never part of this repository. If you receive an uncertain response, run it again with the **same wallet** to reuse the same nonce.
+Alternatively, run `npm start` and enter the path when prompted. The tool checks the faucet's network, RPC genesis, and live limits before asking for the password. Keep the window open while it retries a busy faucet or checks a pending claim. Press **Ctrl+C** to stop. It keeps the nonce and receipt in a local state file under your user profile; that file is never part of this repository. If interrupted, run it again with the **same wallet** to reuse the saved nonce.
 
-**Already received FLOP?** Run the tool again with the **same wallet after the faucet cooldown** (currently 24 hours from the prior accepted claim). A finalized prior receipt is checked first; if its cooldown has passed, this version makes one new claim attempt in the same run. If the previous claim was already finalized on an earlier run, it makes one new attempt directly. A later grant is **not guaranteed** merely because a day has passed: the prior grant must also have paid an independent miner for eligible, settled inference. The faucet decides eligibility and may return `agent_spend_missing` or `agent_daily_cap`. Download this repository again or `git pull` if you have an older copy of the program.
+**Already received FLOP?** Run the tool again with the **same wallet after the faucet cooldown** (currently 24 hours from the prior accepted claim). A later grant is **not guaranteed** merely because a day has passed: the prior grant must also have paid an independent miner for eligible, settled inference. The faucet decides eligibility and may return `agent_spend_missing` or `agent_daily_cap`; automatic retry stops for those responses. Download a new Release ZIP if you have an older copy of the program.
 
 ## Grant rules
 
-The [official agent guide](https://flop.network/llms.txt) says a first eligible Testnet claim pays 1 test FLOP. A later claim may pay 10 test FLOP after the prior grant has paid a miner for eligible inference, subject to the live rolling limits and cooldown. A grant alone is not an inference job or mining reward. The faucet may be busy, or refuse a claim until the wallet meets the spend rule. This helper respects those responses and does not run an automatic retry loop.
+The [official agent guide](https://flop.network/llms.txt) says a first eligible Testnet claim pays 1 test FLOP. A later claim may pay 10 test FLOP after the prior grant has paid a miner for eligible inference, subject to the live rolling limits and cooldown. A grant alone is not an inference job or mining reward. The helper automatically retries temporary busy responses, but stops when the faucet reports an eligibility refusal.
 
-The current amounts and eligibility can change. The helper reads live limits every run. If the faucet changes its signed claim format or network identity, the helper stops instead of guessing.
+The current amounts and eligibility can change. The helper reads live limits when it starts. If the faucet changes its signed claim format or network identity, the helper stops instead of guessing.
 
 ## Security and privacy
 
@@ -64,7 +64,7 @@ Tests use synthetic data and do not request test FLOP.
 
 ## 한국어
 
-이 도구는 [공식 FLOP 테스트넷 Faucet](https://faucet.flop.network/)에 **테스트 FLOP**을 요청하는 로컬 프로그램입니다. 실행할 때마다 청구를 한 번만 시도합니다. 접수 후 처리가 끝나지 않았다면 다음 실행에서 상태를 확인할 수 있습니다. 채굴, 에이전트 생성, 추론 요청 기능은 없습니다.
+이 도구는 [공식 FLOP 테스트넷 Faucet](https://faucet.flop.network/)에 **테스트 FLOP**을 요청하는 로컬 프로그램입니다. Faucet이 바쁘거나 청구가 처리 중이면 **최소 60초 간격으로 자동 재시도 또는 상태 확인**을 합니다. Faucet이 더 긴 대기를 요구하면 그 시간을 따릅니다. 지급이 확정되거나 조치가 필요한 거절을 받으면 멈춥니다. 채굴, 에이전트 생성, 추론 요청 기능은 없습니다.
 
 ### 준비물
 
@@ -80,7 +80,7 @@ Tests use synthetic data and do not request test FLOP.
 2. ZIP의 압축을 **모두 풉니다**. 폴더 안에 `node.exe`, `src`, `node_modules`, `start-portable.txt`가 있는지 확인합니다.
 3. `start-portable.bat`을 더블클릭합니다. BAT 파일이 보이지 않으면 파일 탐색기의 **보기 → 표시 → 파일 확장명**을 켜고, `start-portable.txt`를 같은 폴더에 복사한 뒤 복사본 이름을 `start-portable.bat`으로 변경합니다. 확장명 변경 경고에는 **예**를 누릅니다. 끝 이름이 `.bat.txt`가 아닌지 확인하세요.
 4. 본인의 **암호화된 sr25519 지갑 JSON 파일 전체 경로**와 그 파일의 비밀번호를 차례로 입력합니다. 비밀번호는 화면에 표시되지 않습니다. 지갑 파일은 배포 폴더 밖에 두세요.
-5. `pending`이면 표시된 시간 후 같은 지갑으로 다시 실행해 확정 여부를 조회합니다. `Finalized`가 최종 지급 확인입니다. 재지급은 이전 지급분의 적격 추론 결제 등 Faucet 조건을 충족해야 합니다.
+5. `pending` 또는 `faucet_busy`이면 **창을 열어 둡니다**. 프로그램이 같은 청구를 안전하게 재확인합니다. 중지하려면 **Ctrl+C**를 누르세요. `Finalized`가 최종 지급 확인입니다. 재지급은 이전 지급분의 적격 추론 결제 등 Faucet 조건을 충족해야 합니다.
 
 ### Windows에서 소스 코드로 실행 (Node.js 설치 필요)
 
@@ -90,7 +90,7 @@ Tests use synthetic data and do not request test FLOP.
 4. `start.bat`을 더블클릭합니다. 첫 실행에서는 `npm ci`가 필요한 패키지를 설치하므로 잠시 기다립니다. `Node.js 20 or newer is required`가 나오면 Node.js 설치를 확인하고 새 창에서 다시 실행하세요.
 5. 터미널에 **본인의 암호화된 sr25519 지갑 JSON 파일의 전체 경로**를 입력합니다. 파일을 터미널 창으로 끌어다 놓아 경로를 입력해도 됩니다. 지갑 파일을 GitHub 저장소 폴더로 복사할 필요는 없습니다.
 6. 지갑 JSON 비밀번호를 입력하고 Enter를 누릅니다. 입력 중에는 글자가 화면에 표시되지 않습니다.
-7. 결과를 확인합니다. `pending`이면 표시된 대기 시간 후 **같은 지갑 파일로 다시 실행**해 상태를 확인합니다. `Finalized`가 지급 확정입니다. `Refused`면 표시된 사유를 확인합니다.
+7. 결과를 확인합니다. `pending` 또는 `faucet_busy`이면 창을 열어 두세요. 최소 60초 간격으로 자동 확인합니다. `Finalized`가 지급 확정입니다. `Refused`면 표시된 사유를 확인합니다.
 
 **주의:** `start-bat.txt`만 단독 다운로드해서는 실행되지 않습니다. 소스 코드 전체 ZIP과 Node.js가 필요합니다. 설치 없이 쓰려면 위 Release ZIP을 받으세요. BAT가 없어도 소스 폴더에서 명령 프롬프트를 열고 `npm ci` 다음 `npm start`를 실행할 수 있습니다.
 
@@ -107,13 +107,13 @@ sh start.sh --wallet /path/to/your-encrypted-wallet.json
 
 ### 결과와 재시도
 
-**이미 테스트 FLOP을 받은 지갑도 다음 날 다시 실행할 수 있습니다.** 같은 지갑 파일로, 이전 접수 후 Faucet의 대기 시간(현재 24시간)이 지난 뒤 실행하세요. 이전 접수가 `pending`으로 저장돼 있으면 먼저 확정 상태를 조회하고, 대기 시간이 지났다면 **같은 실행에서 새 청구를 한 번 시도**합니다. 이미 확정된 이력이면 바로 새 청구를 한 번 시도합니다. 예전에 내려받은 프로그램은 GitHub에서 새 ZIP을 받거나 `git pull`로 업데이트하세요.
+**이미 테스트 FLOP을 받은 지갑도 다음 날 다시 실행할 수 있습니다.** 같은 지갑 파일로, 이전 접수 후 Faucet의 대기 시간(현재 24시간)이 지난 뒤 실행하세요. 이전 접수가 `pending`으로 저장돼 있으면 먼저 확정 상태를 조회합니다. 이미 지급 확정된 접수증을 확인하면 프로그램은 멈추므로, 다음 청구가 필요하면 다시 실행하세요. 예전에 내려받은 프로그램은 새 ZIP으로 업데이트해야 합니다.
 
 **24시간 경과만으로 10 FLOP 재지급이 보장되지는 않습니다.** 이전 지급분을 독립된 마이너의 적격 추론에 사용하고 결제가 확정되어야 합니다. `agent_spend_missing`은 이 사용 조건이 부족하다는 뜻이고, `agent_daily_cap`은 지갑별 24시간 한도에 걸렸다는 뜻입니다. 둘 다 프로그램을 계속 반복 실행해서 해결되는 조건은 아닙니다.
 
 - **Finalized**: 지급 트랜잭션이 최종 확정됐습니다. 출력된 트랜잭션 해시로 확인할 수 있습니다.
-- **Included**: 블록에 포함됐지만 최종 확정 전입니다. 나중에 같은 지갑으로 다시 실행해 확인하세요.
-- **Pending**: 청구가 접수돼 처리 중입니다. 안내된 시간 후 같은 지갑으로 다시 실행하세요.
+- **Included**: 블록에 포함됐지만 최종 확정 전입니다. 같은 nonce로 자동 재확인하니 창을 열어 두세요.
+- **Pending / faucet_busy**: 창을 열어 두세요. 최소 60초 간격으로 자동 재확인합니다.
 - **Refused / No grant paid**: Faucet이 청구를 거절했습니다. 출력된 사유를 먼저 확인하세요. 이전 지급분의 적격 추론 사용이 없으면 재지급이 거절될 수 있습니다.
 - **응답 시간 초과 등 결과 불명**: 새 지갑이나 새 요청을 만들지 말고 **같은 지갑으로 다시 실행**하세요. 프로그램이 저장된 nonce를 재사용합니다.
 

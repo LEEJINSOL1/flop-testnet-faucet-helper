@@ -7,13 +7,17 @@ const crypto = require('node:crypto');
 const readline = require('node:readline/promises');
 const { Keyring } = require('@polkadot/keyring');
 const { cryptoWaitReady, decodeAddress } = require('@polkadot/util-crypto');
-const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, classify } = require('./logic.cjs');
+const { CLAIM_PATH, checkIdentity, claimMessage, nextNonce, automaticRetrySeconds, classify } = require('./logic.cjs');
 
 const FAUCET = 'https://faucet.flop.network';
 const RPC = 'https://testnet.flop.network';
 const STATE_DIR = path.join(process.env.LOCALAPPDATA || os.homedir(), 'flop-testnet-faucet-helper');
 
 function output(message) { process.stdout.write(message + '\n'); }
+async function waitBeforeRetry(seconds) {
+  output(`Trying again in ${seconds} seconds. Leave this window open; press Ctrl+C to stop.`);
+  await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+}
 function cleanPath(value) { return value.trim().replace(/^['"]|['"]$/g, ''); }
 function saveState(file, state) {
   fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
@@ -79,7 +83,7 @@ async function walletPath() {
 
 async function main() {
   await cryptoWaitReady();
-  output('FLOP Testnet faucet helper | one attempt per run');
+  output('FLOP Testnet faucet helper | automatic retry while busy');
   output('Your wallet stays on this computer. Never enter a seed phrase.');
   const filename = await walletPath();
   const json = JSON.parse(fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, ''));
@@ -94,74 +98,88 @@ async function main() {
   output(`Faucet open. Starter: ${agent.grantFlop} test FLOP; refill: ${agent.refillFlop} after eligible inference spend.`);
   output('A grant alone does not count as inference work or a mining reward.');
 
-  if (state.receipt) {
-    output('Checking the prior pending claim.');
-    const { response, body } = await getJson(FAUCET + CLAIM_PATH + '/status',
-      { headers: { Authorization: 'Bearer ' + state.receipt } });
-    const result = classify(response, body);
-    if (result.type === 'finalized') {
-      const wait = refillWaitSeconds(state, agent.cooldownSeconds);
-      state = { lastNonce: state.nonce, lastTx: body.txHash };
-      saveState(stateFile, state);
-      output('Finalized. Transaction: ' + body.txHash);
-      if (wait > 0) {
-        output(`Next claim is subject to the faucet cooldown. Try again in about ${wait} seconds.`);
+  let pair;
+  while (true) {
+    if (state.receipt) {
+      output('Checking the pending claim.');
+      let status;
+      try { status = await getJson(FAUCET + CLAIM_PATH + '/status',
+        { headers: { Authorization: 'Bearer ' + state.receipt } }); }
+      catch (error) { output('Status unavailable: ' + error.message); await waitBeforeRetry(60); continue; }
+      const { response, body } = status;
+      const result = classify(response, body);
+      if (result.type === 'finalized') {
+        saveState(stateFile, { lastNonce: state.nonce, lastTx: body.txHash });
+        output('Finalized. Transaction: ' + body.txHash);
         return;
       }
-      output('Checking eligibility for one new claim now. The faucet may still require settled inference spend.');
-    } else if (result.type === 'included') {
-      output('Included but not finalized yet. Run again later. Transaction: ' + body.txHash);
+      if (result.type === 'failed-final') {
+        saveState(stateFile, { lastNonce: state.nonce });
+        output('Transfer failed. No grant was paid. Stopped.');
+        return;
+      }
+      if (result.type === 'refused-final') {
+        output(`Status refused (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}). Stopped.`);
+        return;
+      }
+      output(`Claim not finalized yet (HTTP ${response.status}, ${body.reason || body.status || 'pending'}).`);
+      await waitBeforeRetry(automaticRetrySeconds(response, body));
+      continue;
+    }
+
+    if (!pair) {
+      const ring = new Keyring({ type: 'sr25519', ss58Format: 42 });
+      pair = ring.addFromJson(json);
+      let password = await hiddenPassword();
+      try { pair.decodePkcs8(password); }
+      catch { throw new Error('Wallet password or JSON file is invalid.'); }
+      finally { password = ''; }
+      if (pair.address !== json.address) throw new Error('Wallet address mismatch. Stopped.');
+    }
+    const nonce = state.nonce || nextNonce(state.lastNonce);
+    if (!state.nonce) { state = { ...state, nonce }; saveState(stateFile, state); }
+    const signature = '0x' + Buffer.from(pair.sign(claimMessage(json.address, nonce))).toString('hex');
+    output('Sending a signed claim to the official Testnet faucet...');
+    let claim;
+    try { claim = await getJson(FAUCET + CLAIM_PATH, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: json.address, nonce, signature, async: true })
+    }); }
+    catch (error) { output('Claim outcome unknown: ' + error.message); await waitBeforeRetry(60); continue; }
+    const { response, body } = claim;
+    const result = classify(response, body);
+    if (result.type === 'finalized') {
+      saveState(stateFile, { lastNonce: nonce, lastTx: body.txHash });
+      output('Finalized. Transaction: ' + body.txHash);
       return;
+    }
+    if (result.type === 'pending') {
+      state = { ...state, nonce, receipt: body.receipt, acceptedAt: Date.now() };
+      saveState(stateFile, state);
+      output('Claim accepted; waiting for finality.');
+    } else if (result.type === 'included') {
+      output('Included but not finalized. Keeping the same nonce until finality is confirmed.');
+    } else if (result.type === 'busy-final') {
+      state = { lastNonce: nonce };
+      saveState(stateFile, state);
+      output('Faucet busy; this nonce was marked final without a grant.');
     } else if (result.type === 'failed-final') {
-      saveState(stateFile, { lastNonce: state.nonce });
-      output('Transfer failed. No grant was paid. Run again later for a new nonce.');
+      saveState(stateFile, { lastNonce: nonce });
+      output('Transfer failed. No grant was paid. Stopped.');
+      return;
+    } else if (result.type === 'refused-final') {
+      saveState(stateFile, { lastNonce: nonce });
+      output(`Claim refused (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}). No grant paid.`);
+      if (body.reason === 'agent_spend_missing') output('Refills require eligible, settled inference spend of the previous grant.');
+      else if (body.reason === 'agent_daily_cap' || body.reason === 'daily_cap') {
+        const next = body.details?.nextEligibleAt;
+        output(next ? `This wallet can try again after ${next}.` : 'This wallet is at its rolling 24-hour claim limit.');
+      }
       return;
     } else {
-      output(`Still pending or unavailable (HTTP ${response.status}). Run again after ${retrySeconds(response, body)} seconds.`);
-      return;
+      output(`No confirmed grant (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}). Retrying the same nonce.`);
     }
-  }
-
-  const nonce = state.nonce || nextNonce(state.lastNonce);
-  if (!state.nonce) saveState(stateFile, { ...state, nonce });
-  const ring = new Keyring({ type: 'sr25519', ss58Format: 42 });
-  const pair = ring.addFromJson(json);
-  let password = await hiddenPassword();
-  try { pair.decodePkcs8(password); }
-  catch { throw new Error('Wallet password or JSON file is invalid.'); }
-  finally { password = ''; }
-  if (pair.address !== json.address) throw new Error('Wallet address mismatch. Stopped.');
-  const signature = '0x' + Buffer.from(pair.sign(claimMessage(json.address, nonce))).toString('hex');
-  output('Sending one signed claim to the official Testnet faucet...');
-  const { response, body } = await getJson(FAUCET + CLAIM_PATH, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ address: json.address, nonce, signature, async: true })
-  });
-  const result = classify(response, body);
-  const wait = retrySeconds(response, body);
-  if (result.type === 'pending') {
-    saveState(stateFile, { ...state, nonce, receipt: body.receipt, acceptedAt: Date.now() });
-    output(`Claim accepted and pending. Run again after ${wait} seconds to check status.`);
-  } else if (result.type === 'finalized' || result.type === 'included') {
-    if (result.type === 'finalized') saveState(stateFile, { lastNonce: nonce, lastTx: body.txHash });
-    else saveState(stateFile, { ...state, nonce });
-    output(`${body.status}. Transaction: ${body.txHash}`);
-    if (result.type === 'included') output('Check finality before spending. Run again with the same wallet.');
-  } else if (result.type === 'failed-final' || result.type === 'busy-final') {
-    saveState(stateFile, { lastNonce: nonce });
-    output(`No grant paid (${body.reason || body.status}). Run again after ${wait} seconds for a new nonce.`);
-  } else if (result.type === 'refused-final') {
-    saveState(stateFile, { lastNonce: nonce });
-    output(`Claim refused (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}). No grant paid.`);
-    if (body.reason === 'agent_spend_missing') output('Refills require eligible, settled inference spend of the previous grant.');
-    else if (body.reason === 'agent_daily_cap') {
-      const next = body.details?.nextEligibleAt;
-      output(next ? `This wallet can try again after ${next}.` : 'This wallet is at its rolling 24-hour claim limit.');
-    }
-    else output('Resolve the refusal before making a new claim.');
-  } else {
-    output(`No confirmed grant (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}).`);
-    output(`Run again after ${wait} seconds with the same wallet to safely retry the same nonce.`);
+    await waitBeforeRetry(automaticRetrySeconds(response, body));
   }
 }
 

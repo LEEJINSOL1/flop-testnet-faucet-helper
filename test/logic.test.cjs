@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, classify } = require('../src/logic.cjs');
+const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, automaticRetrySeconds, classify } = require('../src/logic.cjs');
 
 test('requires the expected faucet, RPC and route before signing', () => {
   const chain = { network: 'testnet', genesisHash: GENESIS, asyncClaims: true };
@@ -25,10 +25,14 @@ test('classifies accepted, finalized and refused outcomes without blind retry', 
   assert.equal(classify(response(503), { reason: 'faucet_busy' }).type, 'busy-final');
   assert.equal(classify(response(502), { reason: 'transfer_failed' }).type, 'failed-final');
   assert.equal(classify(response(403), { reason: 'agent_spend_missing' }).type, 'refused-final');
+  assert.equal(classify(response(429), { reason: 'agent_daily_cap' }).type, 'refused-final');
+  assert.equal(classify(response(429), { reason: 'daily_cap' }).type, 'refused-final');
 });
 
 test('honors wait from response headers and body', () => {
   assert.equal(retrySeconds({ headers: new Headers({ 'Retry-After': '30' }) }, { retryAfterSeconds: 45 }), 45);
+  assert.equal(automaticRetrySeconds({ headers: new Headers({ 'Retry-After': '25' }) }, { retryAfterSeconds: 25 }), 60);
+  assert.equal(automaticRetrySeconds({ headers: new Headers({ 'Retry-After': '90' }) }, {}), 90);
 });
 
 test('a finalized old receipt can claim again on the same run after cooldown', () => {

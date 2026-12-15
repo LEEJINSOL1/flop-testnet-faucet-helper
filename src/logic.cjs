@@ -39,6 +39,10 @@ function retrySeconds(response, body) {
   return Math.max(0, Number(body?.retryAfterSeconds) || 0, Number.isFinite(numeric) ? numeric : 0, date || 0);
 }
 
+function automaticRetrySeconds(response, body) {
+  return Math.max(60, retrySeconds(response, body));
+}
+
 function classify(response, body) {
   if (response.status === 202 && body?.status === 'pending' && /^[A-Za-z0-9._~-]{16,512}$/.test(body.receipt || ''))
     return { type: 'pending' };
@@ -47,13 +51,15 @@ function classify(response, body) {
     return { type: body.status };
   if (body?.reason === 'transfer_failed' || response.status === 502 && body?.status === 'transfer_failed')
     return { type: 'failed-final' };
+  if (['agent_spend_missing', 'agent_daily_cap', 'daily_cap'].includes(body?.reason))
+    return { type: 'refused-final' };
   if (body?.reason === 'faucet_busy' && body?.queue !== 'busy')
     return { type: 'busy-final' };
-  if (body?.reason === 'faucet_busy' || body?.reason === 'daily_cap' || response.status === 429)
+  if (body?.reason === 'faucet_busy' || response.status === 429)
     return { type: 'retry-same' };
   if (response.status >= 400 && response.status < 500 && response.status !== 408)
     return { type: 'refused-final' };
   return { type: 'stop' };
 }
 
-module.exports = { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, classify };
+module.exports = { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, automaticRetrySeconds, classify };
