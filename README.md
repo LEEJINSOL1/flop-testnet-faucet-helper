@@ -18,7 +18,7 @@ Keep the wallet JSON outside this repository. **Never share your password, seed 
 
 ### Windows
 
-Download the repository, extract it, then double-click `start.bat`. Paste or drag the path to your encrypted wallet JSON into the terminal. Type its password when asked; input is hidden.
+Download the repository, extract it, then double-click `start.bat`. If your download does not include the BAT file, make a copy of `start-bat.txt` in the same folder and rename the copy to `start.bat`. In Windows File Explorer, enable **View → Show → File name extensions** first; the final name must be `start.bat`, not `start.bat.txt`. Keep `src`, `package.json`, and `package-lock.json` in that folder. Paste or drag the path to your encrypted wallet JSON into the terminal. Type its password when asked; input is hidden.
 
 ### macOS / Linux
 
@@ -70,11 +70,15 @@ Tests use synthetic data and do not request test FLOP.
 
 ### Windows에서 실행
 
-1. GitHub 저장소 상단의 **Code → Download ZIP**을 눌러 내려받고 압축을 풉니다.
-2. 압축을 푼 폴더에서 `start.bat`을 더블클릭합니다. 첫 실행에서는 필요한 패키지가 설치됩니다.
-3. 터미널에 **본인의 암호화된 지갑 JSON 파일 경로**를 입력합니다. 파일을 터미널 창으로 끌어다 놓아 경로를 입력해도 됩니다.
-4. 지갑 JSON 비밀번호를 입력하고 Enter를 누릅니다. 비밀번호는 화면에 표시되지 않습니다.
-5. 결과를 읽고 창을 닫습니다. `pending` 또는 접수 대기 안내가 나오면 표시된 대기 시간 후 **같은 지갑 파일로 다시 실행**해 상태를 확인합니다.
+1. Node.js 20 이상을 설치합니다. 설치 후 새 명령 프롬프트에서 `node --version`을 실행해 버전을 확인할 수 있습니다.
+2. GitHub 저장소 상단의 **Code → Download ZIP**을 눌러 내려받고 **압축을 모두 풉니다**. ZIP 안에서 바로 실행하지 마세요. 압축을 푼 폴더에 `src`, `package.json`, `package-lock.json`, `start-bat.txt`가 있는지 확인합니다.
+3. `start.bat`이 보이면 그대로 사용합니다. 보이지 않으면 **파일 탐색기 → 보기 → 표시 → 파일 확장명**을 켠 뒤 `start-bat.txt`를 같은 폴더에 **복사**하고 복사본 이름을 `start.bat`으로 바꿉니다. Windows가 “확장명을 변경하면 파일을 사용할 수 없게 될 수도 있습니다”라고 묻으면 **예**를 누릅니다. 최종 이름이 `start.bat.txt`가 아닌지 확인하세요. 원본 `start-bat.txt`는 그대로 둡니다.
+4. `start.bat`을 더블클릭합니다. 첫 실행에서는 `npm ci`가 필요한 패키지를 설치하므로 잠시 기다립니다. `Node.js 20 or newer is required`가 나오면 Node.js 설치를 확인하고 새 창에서 다시 실행하세요.
+5. 터미널에 **본인의 암호화된 sr25519 지갑 JSON 파일의 전체 경로**를 입력합니다. 파일을 터미널 창으로 끌어다 놓아 경로를 입력해도 됩니다. 지갑 파일을 GitHub 저장소 폴더로 복사할 필요는 없습니다.
+6. 지갑 JSON 비밀번호를 입력하고 Enter를 누릅니다. 입력 중에는 글자가 화면에 표시되지 않습니다.
+7. 결과를 확인합니다. `pending`이면 표시된 대기 시간 후 **같은 지갑 파일로 다시 실행**해 상태를 확인합니다. `Finalized`가 지급 확정입니다. `Refused`면 표시된 사유를 확인합니다.
+
+**주의:** `start-bat.txt`만 단독 다운로드해서는 실행되지 않습니다. 프로그램 전체 ZIP이 필요합니다. 기존에 내려받은 폴더에 새 TXT가 없다면 최신 ZIP을 다시 받으세요. BAT가 없어도 압축을 푼 폴더에서 명령 프롬프트를 열고 `npm ci` 다음 `npm start`를 실행할 수 있습니다.
 
 ### macOS / Linux에서 실행
 
