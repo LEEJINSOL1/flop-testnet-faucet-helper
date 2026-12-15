@@ -1,0 +1,16 @@
+node_modules/
+.env*
+*.log
+*.lock.bak
+wallet*
+keystore*
+*.json
+!package.json
+!package-lock.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.seed
+*.secret
+*.json.tmp
