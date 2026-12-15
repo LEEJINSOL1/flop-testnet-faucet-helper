@@ -24,6 +24,14 @@ function nextNonce(previous) {
   return String(now > last ? now : last + 1n);
 }
 
+function refillWaitSeconds(state, cooldownSeconds, now = Date.now()) {
+  // Older versions stored the creation time as the decimal nonce.
+  const acceptedAt = Number(state.acceptedAt || state.nonce);
+  if (!Number.isSafeInteger(acceptedAt) || acceptedAt < 1600000000000 || acceptedAt > now)
+    return 0; // Let the faucet decide when local timing is unknown.
+  return Math.max(0, Math.ceil((acceptedAt + Math.max(0, cooldownSeconds) * 1000 - now) / 1000));
+}
+
 function retrySeconds(response, body) {
   const raw = response.headers.get('Retry-After');
   const numeric = Number(raw);
@@ -48,4 +56,4 @@ function classify(response, body) {
   return { type: 'stop' };
 }
 
-module.exports = { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, retrySeconds, classify };
+module.exports = { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, classify };

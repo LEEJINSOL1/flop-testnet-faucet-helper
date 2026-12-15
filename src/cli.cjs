@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const readline = require('node:readline/promises');
 const { Keyring } = require('@polkadot/keyring');
 const { cryptoWaitReady, decodeAddress } = require('@polkadot/util-crypto');
-const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, retrySeconds, classify } = require('./logic.cjs');
+const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, classify } = require('./logic.cjs');
 
 const FAUCET = 'https://faucet.flop.network';
 const RPC = 'https://testnet.flop.network';
@@ -95,22 +95,31 @@ async function main() {
   output('A grant alone does not count as inference work or a mining reward.');
 
   if (state.receipt) {
-    output('Checking the prior pending claim. No new claim will be signed.');
+    output('Checking the prior pending claim.');
     const { response, body } = await getJson(FAUCET + CLAIM_PATH + '/status',
       { headers: { Authorization: 'Bearer ' + state.receipt } });
     const result = classify(response, body);
     if (result.type === 'finalized') {
-      saveState(stateFile, { lastNonce: state.nonce, lastTx: body.txHash });
+      const wait = refillWaitSeconds(state, agent.cooldownSeconds);
+      state = { lastNonce: state.nonce, lastTx: body.txHash };
+      saveState(stateFile, state);
       output('Finalized. Transaction: ' + body.txHash);
+      if (wait > 0) {
+        output(`Next claim is subject to the faucet cooldown. Try again in about ${wait} seconds.`);
+        return;
+      }
+      output('Checking eligibility for one new claim now. The faucet may still require settled inference spend.');
     } else if (result.type === 'included') {
       output('Included but not finalized yet. Run again later. Transaction: ' + body.txHash);
+      return;
     } else if (result.type === 'failed-final') {
       saveState(stateFile, { lastNonce: state.nonce });
       output('Transfer failed. No grant was paid. Run again later for a new nonce.');
+      return;
     } else {
       output(`Still pending or unavailable (HTTP ${response.status}). Run again after ${retrySeconds(response, body)} seconds.`);
+      return;
     }
-    return;
   }
 
   const nonce = state.nonce || nextNonce(state.lastNonce);
@@ -131,7 +140,7 @@ async function main() {
   const result = classify(response, body);
   const wait = retrySeconds(response, body);
   if (result.type === 'pending') {
-    saveState(stateFile, { ...state, nonce, receipt: body.receipt });
+    saveState(stateFile, { ...state, nonce, receipt: body.receipt, acceptedAt: Date.now() });
     output(`Claim accepted and pending. Run again after ${wait} seconds to check status.`);
   } else if (result.type === 'finalized' || result.type === 'included') {
     if (result.type === 'finalized') saveState(stateFile, { lastNonce: nonce, lastTx: body.txHash });
@@ -145,6 +154,10 @@ async function main() {
     saveState(stateFile, { lastNonce: nonce });
     output(`Claim refused (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}). No grant paid.`);
     if (body.reason === 'agent_spend_missing') output('Refills require eligible, settled inference spend of the previous grant.');
+    else if (body.reason === 'agent_daily_cap') {
+      const next = body.details?.nextEligibleAt;
+      output(next ? `This wallet can try again after ${next}.` : 'This wallet is at its rolling 24-hour claim limit.');
+    }
     else output('Resolve the refusal before making a new claim.');
   } else {
     output(`No confirmed grant (HTTP ${response.status}, ${body.reason || body.error || 'unknown'}).`);

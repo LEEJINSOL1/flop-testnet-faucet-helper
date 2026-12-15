@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, retrySeconds, classify } = require('../src/logic.cjs');
+const { GENESIS, CLAIM_PATH, checkIdentity, claimMessage, nextNonce, refillWaitSeconds, retrySeconds, classify } = require('../src/logic.cjs');
 
 test('requires the expected faucet, RPC and route before signing', () => {
   const chain = { network: 'testnet', genesisHash: GENESIS, asyncClaims: true };
@@ -29,4 +29,11 @@ test('classifies accepted, finalized and refused outcomes without blind retry', 
 
 test('honors wait from response headers and body', () => {
   assert.equal(retrySeconds({ headers: new Headers({ 'Retry-After': '30' }) }, { retryAfterSeconds: 45 }), 45);
+});
+
+test('a finalized old receipt can claim again on the same run after cooldown', () => {
+  const now = 1800000000000;
+  assert.equal(refillWaitSeconds({ acceptedAt: now - 86400001 }, 86400, now), 0);
+  assert.equal(refillWaitSeconds({ acceptedAt: now - 3600000 }, 86400, now), 82800);
+  assert.equal(refillWaitSeconds({ nonce: String(now - 86400001) }, 86400, now), 0);
 });
